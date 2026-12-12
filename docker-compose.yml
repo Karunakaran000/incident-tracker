@@ -1,0 +1,73 @@
+name: incident-tracker
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tracker}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [data_net]            # no ports published; reachable only by the backend
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:-tracker}
+      DB_USER: ${POSTGRES_USER:-tracker}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-60}
+      SESSION_ABSOLUTE_HOURS: ${SESSION_ABSOLUTE_HOURS:-12}
+      ENABLE_DOCS: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [app_net, data_net]   # no ports published; reachable only by the frontend (and it reaches only the db)
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_HOST: backend
+      BACKEND_PORT: "8000"
+      DNS_RESOLVER: 127.0.0.11
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # The ONLY published port. Bound to localhost by default; set BIND_ADDR=0.0.0.0 to expose it on your network.
+      - "${BIND_ADDR:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
+    networks: [edge, app_net]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  edge: {}                  # the only network with a route to the host
+  app_net:
+    internal: true          # frontend <-> backend, no outside access
+  data_net:
+    internal: true          # backend <-> database, no outside access
+
+volumes:
+  pgdata:
