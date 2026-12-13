@@ -25,8 +25,10 @@ ADMIN_EMAIL, ADMIN_PASSWORD = "admin@example.com", "Tangerine-Orbit-2026!"
 
 
 @pytest.fixture(autouse=True)
-def cheap_hashing(monkeypatch):
-    monkeypatch.setattr(security, "_N", 2**10)  # tests only: keeps the suite fast
+def cheap_hashing(monkeypatch, request):
+    if request.node.get_closest_marker("production_scrypt"):
+        return
+    monkeypatch.setattr(security, "_N", 2**10)
 
 
 class Session:

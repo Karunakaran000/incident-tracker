@@ -19,6 +19,7 @@ services:
       retries: 10
 
   backend:
+    image: incident-tracker-backend:${APP_VERSION:-dev}
     build:
       context: ./backend
       target: runtime
@@ -46,6 +47,7 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   frontend:
+    image: incident-tracker-frontend:${APP_VERSION:-dev}
     build: ./frontend
     restart: unless-stopped
     environment:

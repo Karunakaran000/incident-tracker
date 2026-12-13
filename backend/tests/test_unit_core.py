@@ -13,6 +13,7 @@ from app import permissions as perm  # noqa: E402
 from app import security  # noqa: E402
 from app.timeutil import aware  # noqa: E402
 from app.workflow import OPEN_STATES, TRANSITIONS, can_transition  # noqa: E402
+import pytest
 
 
 class PasswordHashing(unittest.TestCase):
@@ -42,11 +43,18 @@ class PasswordHashing(unittest.TestCase):
         self.assertTrue(security.needs_rehash("scrypt$1024$8$1$AAAAAAAAAAAAAAAAAAAAAA==$" + "A" * 43 + "="))
         self.assertTrue(security.needs_rehash("garbage"))
 
-    def test_cost_is_meaningful(self):
-        start = time.perf_counter()
-        security.hash_password("timing-check-password")
-        self.assertGreater(time.perf_counter() - start, 0.02)  # not a trivially fast hash
+    @pytest.mark.production_scrypt
+    def test_scrypt_parameters_are_secure(self):
+        self.assertEqual(security._N, 2**15)
+        self.assertEqual(security._R, 8)
+        self.assertEqual(security._P, 3)
 
+        hashed = security.hash_password("timing-check-password")
+        n, r, p, salt, digest = security._parse(hashed)
+
+        self.assertEqual((n, r, p), (2**15, 8, 3))
+        self.assertEqual(len(salt), 16)
+        self.assertEqual(len(digest), 32)
 
 class PasswordPolicy(unittest.TestCase):
     def bad(self, pw, email="", name=""):
